@@ -92,7 +92,10 @@ func (s *screen) compose(l layout) *grid {
 		}
 	}
 	if l.kind != "strip" || s.h >= 14 { // a shorter strip has no room for it
-		s.drawFooter(g, l.kind)
+		if !s.settings.HideKeys || s.help {
+			s.drawFooter(g, l.kind)
+		}
+		s.drawNote(g, l.kind)
 	}
 	return g
 }
@@ -168,13 +171,17 @@ func (s *screen) drawFooter(g *grid, kind string) {
 		space[1] = "play " // as wide as "pause", so that nothing moves
 	}
 	view, help, quit := [2]string{"v", "view"}, [2]string{"?", "keys"}, [2]string{"q", "quit"}
+	hide := [2]string{"c", "hide"}
+	if s.settings.HideKeys {
+		hide[1] = "show"
+	}
 	look := [2]string{"s", "style"}
 	items, gap := [][2]string{space, view, look, help}, 4
 	switch stopped := s.song.title == ""; {
 	case s.help && stopped:
-		items, gap = [][2]string{{"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, quit}, 2
+		items, gap = [][2]string{{"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, hide, quit}, 2
 	case s.help:
-		items, gap = [][2]string{space, {"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, view, look, quit}, 2
+		items, gap = [][2]string{space, {"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, view, look, hide, quit}, 2
 	case stopped:
 		items = [][2]string{help, quit}
 	case narrow:
@@ -197,11 +204,15 @@ func (s *screen) drawFooter(g *grid, kind string) {
 		g.put(volumeAt, y, "volume ", style{fg: c[muted]})
 		g.put(volumeAt+7, y, s.song.volume, style{fg: c[title]})
 	}
+}
+
+// drawNote shows a problem under the footer, also when the footer is hidden.
+func (s *screen) drawNote(g *grid, kind string) {
 	note := s.cavaErr
 	if s.settings.View == "wings" && kind != "wings" && s.song.title != "" {
 		note = "Wings needs a pane of 80 × 22"
 	}
 	if !s.help {
-		g.put(4, s.h-2, cut(note, s.w-8), style{fg: c[muted]})
+		g.put(4, s.h-2, cut(note, s.w-8), style{fg: s.cover.colors[muted]})
 	}
 }

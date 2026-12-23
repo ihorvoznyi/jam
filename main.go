@@ -27,11 +27,12 @@ var keys = map[string]string{
 }
 
 // The same keys on a Ukrainian keyboard.
-var latin = strings.NewReplacer("й", "q", "м", "v", "і", "s", "ф", "a", "в", "d", "з", "p", "р", "h", "д", "l")
+var latin = strings.NewReplacer("й", "q", "м", "v", "і", "s", "с", "c", "ф", "a", "в", "d", "з", "p", "р", "h", "д", "l")
 
 type settings struct {
 	View       string `json:"view"`       // compact or wings
 	Visualizer string `json:"visualizer"` // dots or bars
+	HideKeys   bool   `json:"hide_keys"`
 }
 
 type screen struct {
@@ -73,7 +74,7 @@ func main() {
 	fmt.Print("\x1b[?1049h\x1b[?25l")
 	defer fmt.Print(clearScreen + "\x1b[?25h\x1b[?1049l")
 
-	s := screen{images: supportsImages(), cover: cover{colors: defaultColors}, settings: settings{"compact", "dots"}}
+	s := screen{images: supportsImages(), cover: cover{colors: defaultColors}, settings: settings{View: "compact", Visualizer: "dots"}}
 	dir, _ := os.UserConfigDir()
 	settingsFile := filepath.Join(dir, "jam", "settings.json")
 	saved, _ := os.ReadFile(settingsFile)
@@ -142,6 +143,9 @@ func main() {
 				} else {
 					s.settings.Visualizer = "bars"
 				}
+				save()
+			case "c":
+				s.settings.HideKeys = !s.settings.HideKeys
 				save()
 			case "?":
 				s.help = !s.help
