@@ -18,6 +18,7 @@ type cover struct {
 	img    image.Image
 	png    string // base64, for terminals that show images
 	colors palette
+	tint   lch
 }
 
 func fetchCover(url string, covers chan<- cover) {
@@ -28,7 +29,8 @@ func fetchCover(url string, covers chan<- cover) {
 		if img, _, err := image.Decode(resp.Body); err == nil {
 			var buf bytes.Buffer
 			png.Encode(&buf, img)
-			c.img, c.png, c.colors = img, base64.StdEncoding.EncodeToString(buf.Bytes()), colorsFrom(img)
+			c.img, c.png = img, base64.StdEncoding.EncodeToString(buf.Bytes())
+			c.colors, c.tint = colorsFrom(img)
 		}
 	}
 	covers <- c

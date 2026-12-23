@@ -22,7 +22,7 @@ func clock(d time.Duration) string {
 
 // compose draws the whole screen, except a cover that the terminal shows as an image.
 func (s *screen) compose(l layout) *grid {
-	g := newGrid(s.w, s.h)
+	g := newGrid(s.w, s.h, s.light)
 	c := s.cover.colors
 	stopped := s.song.title == ""
 	if l.kind == "line" {

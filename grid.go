@@ -26,12 +26,16 @@ type cell struct {
 type grid struct {
 	w, h  int
 	cells []cell
+	light []color.RGBA // the background of each cell, or nil for the background of the terminal
 }
 
-func newGrid(w, h int) *grid {
-	g := &grid{w, h, make([]cell, w*h)}
+func newGrid(w, h int, light []color.RGBA) *grid {
+	g := &grid{w, h, make([]cell, w*h), light}
 	for i := range g.cells {
 		g.cells[i].text = " "
+		if light != nil {
+			g.cells[i].bg = light[i]
+		}
 	}
 	return g
 }
@@ -50,6 +54,10 @@ func (g *grid) put(x, y int, text string, s style) int {
 		case width == 0 && x > 0:
 			g.cells[y*g.w+x-1].text += string(r)
 		case width > 0:
+			s := s
+			if s.bg.A == 0 && g.light != nil {
+				s.bg = g.light[y*g.w+x]
+			}
 			g.cells[y*g.w+x] = cell{string(r), s}
 			if width == 2 {
 				g.cells[y*g.w+x+1] = cell{"", s}

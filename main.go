@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -54,6 +55,7 @@ type screen struct {
 	last  *grid
 	shown shown
 	small *image.RGBA
+	light []color.RGBA
 }
 
 // shown is what the cover area has now. The cover is drawn again only when this changes.
@@ -218,8 +220,13 @@ func (s *screen) draw() {
 	l := place(s.w, s.h, s.ratio, s.settings.View == "wings", s.song.title == "", s.cavaErr != "", s.settings.HideKeys && !s.help)
 	before, after := "", ""
 	if now := (shown{s.w, s.h, s.cover.url, l.cover}); s.last == nil || now != s.shown {
-		s.shown, s.last = now, newGrid(s.w, s.h)
+		s.shown, s.last = now, newGrid(s.w, s.h, nil)
 		before = clearScreen
+		s.light = nil
+		// With 256 colors the light would show as bands.
+		if s.cover.img != nil && l.cover.w > 0 && l.kind != "wings" && fullColor {
+			s.light = coverLight(s.w, s.h, l.cover, s.cover.tint)
+		}
 		if s.cover.img != nil && l.cover.w > 0 {
 			if s.images {
 				after = placeImage(s.cover.png, l.cover)

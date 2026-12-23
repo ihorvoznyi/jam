@@ -23,7 +23,7 @@ var (
 	gridColor     = hex(0x6c4a30)
 
 	// Lightness and chroma in OKLCH for each role. The hue comes from the cover.
-	roles = [7][2]float64{{0.92, 0.07}, {0.83, 0.05}, {0.67, 0.045}, {0.75, 0.12}, {0.33, 0.05}, {0.37, 0.09}, {0.60, 0.12}}
+	roles = [7][2]float64{{0.92, 0.07}, {0.83, 0.05}, {0.69, 0.045}, {0.75, 0.12}, {0.33, 0.05}, {0.46, 0.10}, {0.60, 0.12}}
 )
 
 func hex(v uint32) color.RGBA {
@@ -52,7 +52,8 @@ func meanHue(pixels []lch) float64 {
 	return math.Atan2(y, x)
 }
 
-func colorsFrom(img image.Image) palette {
+// colorsFrom also returns the main hue and chroma 1, or chroma 0 for a black and white cover.
+func colorsFrom(img image.Image) (palette, lch) {
 	small := shrink(img, 48, 48)
 	const few = 46 // 2% of the pixels
 	var vivid []lch
@@ -73,7 +74,7 @@ func colorsFrom(img image.Image) palette {
 		for i, role := range roles {
 			out[i] = fromLCH(lch{l: role[0]})
 		}
-		return out
+		return out, lch{}
 	}
 	top := 0
 	for g := range weight {
@@ -96,6 +97,18 @@ func colorsFrom(img image.Image) palette {
 			turn = max(-math.Pi/4, min(math.Pi/4, turn))
 		}
 		out[i] = fromLCH(lch{role[0], role[1], mainHue + turn})
+	}
+	return out, lch{c: 1, h: mainHue}
+}
+
+// coverLight is the background of each cell: light at the cover, dark far from it.
+func coverLight(w, h int, cover box, tint lch) []color.RGBA {
+	out := make([]color.RGBA, w*h)
+	cx, cy := float64(cover.x)+float64(cover.w)/2, float64(cover.y)+float64(cover.h)/2
+	for i := range out {
+		d := math.Hypot((float64(i%w)-cx)/(0.65*float64(w)), (float64(i/w)-cy)/(0.96*float64(h)))
+		g := math.Pow(max(0, 1-d), 1.4)
+		out[i] = fromLCH(lch{0.15 + 0.17*g, (0.02 + 0.07*g) * tint.c, tint.h})
 	}
 	return out
 }
