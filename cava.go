@@ -55,7 +55,7 @@ func runCava(ctx context.Context, bars int, frames chan<- frame) {
 	if ctx.Err() == nil {
 		msg := strings.Join(strings.Fields(stderr.String()), " ")
 		if strings.Contains(msg, "permissions missing") {
-			msg = "Allow audio recording for this terminal in System Settings, then restart jam"
+			msg = "In System Settings, add this app to System Audio Recording Only, restart jam"
 		}
 		frames <- frame{err: msg}
 	}
