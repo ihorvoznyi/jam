@@ -91,11 +91,11 @@ func (s *screen) compose(l layout) *grid {
 			}
 		}
 	}
-	if l.kind != "strip" || s.h >= 14 { // a shorter strip has no room for it
+	if l.controls.w > 0 {
 		if !s.settings.HideKeys || s.help {
-			s.drawFooter(g, l.kind)
+			s.drawControls(g, l)
 		}
-		s.drawNote(g, l.kind)
+		s.drawNote(g, l)
 	}
 	return g
 }
@@ -163,8 +163,7 @@ func (s *screen) drawLine(g *grid, y int) {
 	g.put(x, y, " / "+total, style{fg: c[muted]})
 }
 
-func (s *screen) drawFooter(g *grid, kind string) {
-	narrow := kind == "narrow"
+func (s *screen) drawControls(g *grid, l layout) {
 	c := s.cover.colors
 	space := [2]string{"space", "pause"}
 	if !s.song.playing {
@@ -184,35 +183,58 @@ func (s *screen) drawFooter(g *grid, kind string) {
 		items, gap = [][2]string{space, {"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, view, look, hide, quit}, 2
 	case stopped:
 		items = [][2]string{help, quit}
-	case narrow:
+	case l.kind == "narrow":
 		items = [][2]string{view, help}
 	}
-	if kind == "wings" { // Wings has one style
+	if l.kind == "wings" { // Wings has one style
 		items = slices.DeleteFunc(items, func(item [2]string) bool { return item == look })
 	}
 
-	x, y, right := 4, s.h-3, s.w-4
-	for _, item := range items {
-		if x > 4 && x+runewidth.StringWidth(item[0]+" "+item[1]) > right {
-			x, y = 4, y+1
+	b := l.controls
+	volume := "volume " + s.song.volume
+	length := func(gap int) int {
+		n := -gap
+		for _, item := range items {
+			n += runewidth.StringWidth(item[0]+" "+item[1]) + gap
 		}
-		x = g.put(x, y, item[0]+" ", style{fg: c[accent]})
-		x = g.put(x, y, item[1], style{fg: c[muted]}) + gap
+		return n
 	}
-	volumeAt := right - len("volume "+s.song.volume)
-	if s.song.volume != "" && !(narrow && s.help) && volumeAt >= x-gap+2 {
-		g.put(volumeAt, y, "volume ", style{fg: c[muted]})
-		g.put(volumeAt+7, y, s.song.volume, style{fg: c[title]})
+	if s.help && length(gap)+gap+len(volume) > b.w {
+		gap = 1
+	}
+
+	lines := [][][2]string{nil}
+	x := 0
+	for _, item := range items {
+		n := runewidth.StringWidth(item[0] + " " + item[1])
+		if x > 0 && x+n > b.w {
+			lines = append(lines, nil)
+			x = 0
+		}
+		lines[len(lines)-1] = append(lines[len(lines)-1], item)
+		x += n + gap
+	}
+	y := max(b.y+1-len(lines), s.h-4) // the last line is on the controls row, if there is room above it
+	for i, line := range lines {
+		x := b.x
+		for _, item := range line {
+			x = g.put(x, y+i, item[0]+" ", style{fg: c[accent]})
+			x = g.put(x, y+i, item[1], style{fg: c[muted]}) + gap
+		}
+	}
+	if s.song.volume != "" && len(lines) == 1 && length(gap)+min(gap, 2)+len(volume) <= b.w {
+		x := g.put(b.x+b.w-len(volume), b.y, "volume ", style{fg: c[muted]})
+		g.put(x, b.y, s.song.volume, style{fg: c[title]})
 	}
 }
 
-// drawNote shows a problem under the footer, also when the footer is hidden.
-func (s *screen) drawNote(g *grid, kind string) {
+// drawNote shows a problem under the controls, also when they are hidden.
+func (s *screen) drawNote(g *grid, l layout) {
 	note := s.cavaErr
-	if s.settings.View == "wings" && kind != "wings" && s.song.title != "" {
+	if s.settings.View == "wings" && l.kind != "wings" && s.song.title != "" {
 		note = "Wings needs a pane of 80 × 22"
 	}
 	if !s.help {
-		g.put(4, s.h-2, cut(note, s.w-8), style{fg: s.cover.colors[muted]})
+		g.put(l.controls.x, s.h-1, cut(note, l.controls.w), style{fg: s.cover.colors[muted]})
 	}
 }
