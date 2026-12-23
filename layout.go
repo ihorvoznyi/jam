@@ -18,13 +18,14 @@ func place(w, h int, ratio float64, wings, stopped, silent bool) layout {
 		cw := square(ch)
 		x, y, wing := (w-cw)/2, (h-ch-10)/2, (w-cw-12)/2
 		return layout{"wings", box{x, y, cw, ch}, box{4, y + ch + 2, w - 8, 3}, box{x, y + ch + 6, cw, 1}, box{x + cw + 2, y, wing, ch}}
-	case w >= 88 && h >= 30:
-		rows, cw := 22, square(12)
+	case h >= 22 && (w >= 88 || w >= 72 && h < 26):
+		bw, cw, bars := min(80, w-8), square(12), min(8, h-19)
+		rows := 14 + bars
 		if stopped || silent {
 			rows = 12
 		}
-		x, y := (w-80)/2, (h-rows)/2
-		return layout{"full", box{x, y, cw, 12}, box{x + cw + 3, y + 7, 77 - cw, 3}, box{x + cw + 3, y + 11, 77 - cw, 1}, box{x, y + 14, 80, 8}}
+		x, y := (w-bw)/2, min((h-rows)/2, h-4-rows)
+		return layout{"full", box{x, y, cw, 12}, box{x + cw + 3, y + 7, bw - cw - 3, 3}, box{x + cw + 3, y + 11, bw - cw - 3, 1}, box{x, y + 14, bw, bars}}
 	case w >= 32 && w <= 87 && h >= 26:
 		tw := min(40, w-8)
 		ch := min(tw/2, h-20, int(float64(tw)/ratio))
