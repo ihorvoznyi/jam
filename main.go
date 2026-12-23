@@ -2,15 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"image/color"
+	"image"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/mattn/go-runewidth"
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -23,14 +25,37 @@ var keys = map[string]string{
 	"+": "louder", "=": "louder", "-": "quieter",
 }
 
+type settings struct {
+	View       string `json:"view"`       // compact or wings
+	Visualizer string `json:"visualizer"` // dots or bars
+}
+
 type screen struct {
 	w, h     int
+	ratio    float64
 	images   bool
-	song     song
-	cover    cover
-	bars     []byte
-	cavaErr  string
-	coverRow int
+	help     bool
+	settings settings
+
+	ready   bool // the first song, or no song, is known
+	song    song
+	cover   cover
+	pending *song // waits for its cover, so that everything changes together
+
+	levels, lastSound [levelCount]float64
+	heardAt           time.Time
+	cavaErr           string
+
+	last  *grid
+	shown shown
+	small *image.RGBA
+}
+
+// shown is what the cover area has now. The cover is drawn again only when this changes.
+type shown struct {
+	w, h int
+	url  string
+	box  box
 }
 
 func main() {
@@ -44,7 +69,18 @@ func main() {
 	fmt.Print("\x1b[?1049h\x1b[?25l")
 	defer fmt.Print(clearScreen + "\x1b[?25h\x1b[?1049l")
 
-	s := screen{images: supportsImages(), cover: cover{accent: grey}}
+	s := screen{images: supportsImages(), cover: cover{colors: defaultColors}, settings: settings{"compact", "dots"}}
+	dir, _ := os.UserConfigDir()
+	settingsFile := filepath.Join(dir, "jam", "settings.json")
+	saved, _ := os.ReadFile(settingsFile)
+	json.Unmarshal(saved, &s.settings)
+	save := func() {
+		data, _ := json.MarshalIndent(s.settings, "", "  ")
+		os.MkdirAll(filepath.Dir(settingsFile), 0o755)
+		os.WriteFile(settingsFile, data, 0o644)
+	}
+	save()
+
 	input := make(chan string)
 	go func() {
 		buf := make([]byte, 64)
@@ -54,24 +90,50 @@ func main() {
 				input <- "q"
 				return
 			}
-			input <- string(buf[:n])
+			for in := string(buf[:n]); in != ""; {
+				size := 1
+				if strings.HasPrefix(in, "\x1b[") {
+					size = min(3, len(in))
+				}
+				input <- in[:size]
+				in = in[size:]
+			}
 		}
 	}()
 	cmds, songs := make(chan string, 4), make(chan song)
 	go runSpotify(cmds, songs)
 	covers, frames := make(chan cover), make(chan frame)
+	ctx, stopCava := context.WithCancel(context.Background())
+	cavaDone := make(chan struct{})
+	go func() {
+		runCava(ctx, frames)
+		close(cavaDone)
+	}()
+	defer func() {
+		stopCava()
+		<-cavaDone
+	}()
 	resized := make(chan os.Signal, 1)
 	signal.Notify(resized, syscall.SIGWINCH)
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGHUP)
 
-	stopCava := s.resize(frames)
+	s.measure()
 	for {
 		select {
 		case k := <-input:
-			if k == "q" || k == "\x1b" || k == "\x03" {
-				stopCava()
+			switch k {
+			case "q", "\x1b", "\x03":
 				return
+			case "v":
+				if s.settings.View == "wings" {
+					s.settings.View = "compact"
+				} else {
+					s.settings.View = "wings"
+				}
+				save()
+			case "?":
+				s.help = !s.help
 			}
 			if c, ok := keys[k]; ok {
 				select {
@@ -80,35 +142,82 @@ func main() {
 				}
 			}
 		case <-quit:
-			stopCava()
 			return
 		case <-resized:
-			stopCava()
-			stopCava = s.resize(frames)
+			s.measure()
 		case n := <-songs:
-			if n.coverURL != s.song.coverURL {
-				go fetchCover(n.coverURL, covers)
-			}
-			if n.title == "" != (s.song.title == "") {
-				fmt.Print(clearScreen)
-			}
-			s.song = n
-			if n.title == "" {
-				s.cover = cover{accent: grey}
-			}
-		case c := <-covers:
-			if c.url == s.song.coverURL {
-				s.cover = c
-				if c.img == nil {
-					fmt.Print(clearScreen)
+			if n.title != "" && n.coverURL != s.cover.url {
+				if s.pending == nil || s.pending.coverURL != n.coverURL {
+					go fetchCover(n.coverURL, covers)
 				}
-				s.drawCover()
+				s.pending = &n
+				continue
 			}
+			s.show(n)
+		case c := <-covers:
+			if s.pending == nil || s.pending.coverURL != c.url {
+				continue
+			}
+			s.cover = c
+			s.show(*s.pending)
 		case f := <-frames:
-			s.bars, s.cavaErr = f.bars, f.err
+			s.cavaErr = f.err
+			if f.err == "" {
+				s.hear(f.bars)
+				if !s.song.playing {
+					continue
+				}
+			}
 		}
-		s.draw()
+		if s.ready {
+			s.draw()
+		}
 	}
+}
+
+func (s *screen) show(n song) {
+	changed := n.title != s.song.title || n.artist != s.song.artist || n.album != s.song.album
+	if n.title == "" {
+		s.cover = cover{colors: defaultColors}
+	}
+	if !n.playing {
+		if changed {
+			s.lastSound = [levelCount]float64{}
+		}
+		s.levels = s.lastSound // the bars fell while the pause was not known yet
+	}
+	s.song, s.pending, s.ready = n, nil, true
+}
+
+func (s *screen) measure() {
+	s.w, s.h, s.ratio = 80, 24, 2
+	if size, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 && size.Row > 0 {
+		s.w, s.h = int(size.Col), int(size.Row)
+		if size.Xpixel > 0 && size.Ypixel > 0 {
+			s.ratio = float64(size.Ypixel) / float64(s.h) / (float64(size.Xpixel) / float64(s.w))
+		}
+	}
+}
+
+func (s *screen) draw() {
+	l := place(s.w, s.h, s.ratio, s.settings.View == "wings", s.song.title == "", s.cavaErr != "")
+	before, after := "", ""
+	if now := (shown{s.w, s.h, s.cover.url, l.cover}); s.last == nil || now != s.shown {
+		s.shown, s.last = now, newGrid(s.w, s.h)
+		before = clearScreen
+		if s.cover.img != nil && l.cover.w > 0 {
+			if s.images {
+				after = placeImage(s.cover.png, l.cover)
+			} else {
+				s.small = shrink(s.cover.img, l.cover.w, l.cover.h*2)
+			}
+		}
+	}
+	g := s.compose(l)
+	if out := before + g.changes(s.last) + after; out != "" {
+		fmt.Print("\x1b[?2026h" + out + "\x1b[?2026l")
+	}
+	s.last = g
 }
 
 // supportsImages asks the terminal; the trailing "\x1b[c" is always answered, so the read never hangs.
@@ -124,92 +233,4 @@ func supportsImages() bool {
 		reply.Write(buf[:n])
 	}
 	return strings.Contains(reply.String(), "i=31;OK")
-}
-
-func (s *screen) resize(frames chan<- frame) context.CancelFunc {
-	s.w, s.h, _ = term.GetSize(int(os.Stdout.Fd()))
-	s.coverRow = max(min((s.h-4)/2, (s.w-28)/2, 20), 0)
-	s.bars = nil
-	fmt.Print(clearScreen)
-	s.drawCover()
-	ctx, cancel := context.WithCancel(context.Background())
-	go runCava(ctx, max((s.w-4)/2, 1), frames)
-	return cancel
-}
-
-func (s *screen) drawCover() {
-	if s.cover.img == nil || s.coverRow < 4 {
-		return
-	}
-	if s.images {
-		fmt.Print(drawImage(s.cover.img, 2, 3, s.coverRow))
-	} else {
-		fmt.Print(drawBlocks(s.cover.img, 2, 3, s.coverRow))
-	}
-}
-
-func clock(d time.Duration) string {
-	return fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60)
-}
-
-func (s *screen) draw() {
-	var out strings.Builder
-	out.WriteString("\x1b[?2026h")
-	line := func(row, col int, style, text string) {
-		text = runewidth.Truncate(text, max(s.w-col-1, 0), "…")
-		fmt.Fprintf(&out, "\x1b[%d;%dH%s%s\x1b[0m\x1b[K", row, col, style, text)
-	}
-	n := s.song
-	accent := fg(s.cover.accent)
-	if n.title == "" {
-		msg := "Play something in Spotify"
-		if n.err != nil {
-			msg = n.err.Error()
-		}
-		line(2, 3, "", msg)
-	} else {
-		left, top := 3, 2
-		if s.coverRow >= 4 {
-			left, top = s.coverRow*2+6, 2+(s.coverRow-5)/2
-		}
-		line(top, left, "\x1b[1m"+accent, n.title)
-		line(top+1, left, "", n.artist)
-		line(top+2, left, "\x1b[2m", n.album)
-		pos := n.position
-		if n.playing {
-			pos = min(pos+time.Since(n.readAt), n.length)
-		}
-		times := clock(pos) + " / " + clock(n.length)
-		width := max(min(s.w-left-len(times)-3, 40), 1)
-		done := int(int64(width) * int64(pos) / int64(max(n.length, 1)))
-		fmt.Fprintf(&out, "\x1b[%d;%dH%s%s\x1b[0;2m%s\x1b[0m %s\x1b[K", top+4, left,
-			accent, strings.Repeat("━", done), strings.Repeat("─", max(width-done, 0)), times)
-	}
-
-	first := max(s.coverRow+3, 8)
-	if s.cavaErr != "" {
-		line(first, 3, "", s.cavaErr)
-	} else {
-		s.drawBars(&out, first, s.h-2)
-	}
-	line(s.h, 3, "\x1b[2m", "space pause  ←/→ song  a/d seek  +/- volume "+n.volume+"  q quit")
-	out.WriteString("\x1b[?2026l")
-	fmt.Print(out.String())
-}
-
-func (s *screen) drawBars(out *strings.Builder, first, last int) {
-	levels := []rune(" ▁▂▃▄▅▆▇█")
-	rows := last - first + 1
-	a := s.cover.accent
-	for r := range max(rows, 0) {
-		fade := 0.45 + 0.55*float64(rows-r)/float64(rows)
-		c := color.RGBA{uint8(float64(a.R) * fade), uint8(float64(a.G) * fade), uint8(float64(a.B) * fade), 255}
-		fmt.Fprintf(out, "\x1b[%d;3H%s", first+r, fg(c))
-		for _, b := range s.bars {
-			height := int(b)*rows*8/255 - (rows-1-r)*8
-			out.WriteRune(levels[max(min(height, 8), 0)])
-			out.WriteByte(' ')
-		}
-		out.WriteString("\x1b[0m\x1b[K")
-	}
 }

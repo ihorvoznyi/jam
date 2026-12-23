@@ -21,14 +21,14 @@ type song struct {
 const statusScript = `
 if application "Spotify" is not running then return ""
 tell application "Spotify"
-	if player state is stopped then return ""
+	if player state is stopped then return "stopped" & linefeed & sound volume
 	set t to current track
 	set cover to ""
 	try
 		set cover to (artwork url of t) as text
 	end try
 	set AppleScript's text item delimiters to linefeed
-	set info to {player state as text, name of t, artist of t, album of t, duration of t, round (player position * 1000), sound volume, cover}
+	set info to {player state as text, sound volume, name of t, artist of t, album of t, duration of t, round (player position * 1000), cover}
 	return info as text
 end tell`
 
@@ -55,16 +55,20 @@ func osascript(script string) (string, error) {
 func currentSong() song {
 	out, err := osascript(statusScript)
 	f := strings.Split(out, "\n")
-	if err != nil || len(f) < 8 {
-		return song{err: err}
+	n := song{err: err}
+	if len(f) > 1 {
+		n.volume = f[1]
+	}
+	if len(f) < 8 {
+		return n
 	}
 	ms := func(s string) time.Duration {
 		n, _ := strconv.Atoi(s)
 		return time.Duration(n) * time.Millisecond
 	}
 	return song{
-		playing: f[0] == "playing", title: f[1], artist: f[2], album: f[3],
-		length: ms(f[4]), position: ms(f[5]), volume: f[6], coverURL: f[7],
+		playing: f[0] == "playing", volume: f[1], title: f[2], artist: f[3], album: f[4],
+		length: ms(f[5]), position: ms(f[6]), coverURL: f[7],
 		readAt: time.Now(),
 	}
 }
