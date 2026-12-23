@@ -65,7 +65,13 @@ type shown struct {
 	box  box
 }
 
+var version = "dev" // set by the release build
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Println("jam", version)
+		return
+	}
 	stdin := int(os.Stdin.Fd())
 	old, err := term.MakeRaw(stdin)
 	if err != nil {

@@ -1,4 +1,4 @@
-module jam
+module github.com/ihorvoznyi/jam
 
 go 1.27.5
 

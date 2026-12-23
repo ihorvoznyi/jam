@@ -18,4 +18,5 @@ Two views, Compact and Wings, and smaller layouts for small panes. `v` changes t
 | `grid.go` | The screen as cells. Only changed cells are sent to the terminal. |
 | `cover.go` | Downloads the cover and shows it as an image (Kitty graphics). |
 | `spotify.go` | Current song and playback commands, through AppleScript. Another provider replaces this file's functions. |
+| `sound.go` | Asks macOS for permission to hear the sound. |
 | `cava.go` | Runs cava hidden and reads its bars. It hears all Mac sound, so it works with any provider. |

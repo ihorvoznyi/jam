@@ -33,6 +33,17 @@ type frame struct {
 }
 
 func runCava(ctx context.Context, frames chan<- frame) {
+	answer := make(chan bool, 1)
+	go func() { answer <- askForSound() }()
+	select {
+	case allowed := <-answer:
+		if !allowed {
+			frames <- frame{err: "In System Settings, add this app to System Audio Recording Only, restart jam"}
+			return
+		}
+	case <-ctx.Done():
+		return
+	}
 	config := filepath.Join(os.TempDir(), "jam-cava.conf")
 	os.WriteFile(config, fmt.Appendf(nil, cavaConfig, levelCount), 0o600)
 	var stderr bytes.Buffer
@@ -55,10 +66,6 @@ func runCava(ctx context.Context, frames chan<- frame) {
 	}
 	cmd.Wait()
 	if ctx.Err() == nil {
-		msg := strings.Join(strings.Fields(stderr.String()), " ")
-		if strings.Contains(msg, "permissions missing") {
-			msg = "In System Settings, add this app to System Audio Recording Only, restart jam"
-		}
-		frames <- frame{err: msg}
+		frames <- frame{err: strings.Join(strings.Fields(stderr.String()), " ")}
 	}
 }
