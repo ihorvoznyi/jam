@@ -68,8 +68,12 @@ func colorsFrom(img image.Image) palette {
 		groups[g] = append(groups[g], p)
 		weight[g] += p.c
 	}
-	if len(vivid) < few {
-		return defaultColors
+	var out palette
+	if len(vivid) < few { // a black and white cover gets greys
+		for i, role := range roles {
+			out[i] = fromLCH(lch{l: role[0]})
+		}
+		return out
 	}
 	top := 0
 	for g := range weight {
@@ -79,7 +83,6 @@ func colorsFrom(img image.Image) palette {
 	}
 	mainHue := meanHue(groups[top])
 
-	var out palette
 	for i, role := range roles {
 		var near []lch
 		for _, p := range vivid {
