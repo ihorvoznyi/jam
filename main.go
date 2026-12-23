@@ -215,7 +215,7 @@ func (s *screen) measure() {
 }
 
 func (s *screen) draw() {
-	l := place(s.w, s.h, s.ratio, s.settings.View == "wings", s.song.title == "", s.cavaErr != "")
+	l := place(s.w, s.h, s.ratio, s.settings.View == "wings", s.song.title == "", s.cavaErr != "", s.settings.HideKeys && !s.help)
 	before, after := "", ""
 	if now := (shown{s.w, s.h, s.cover.url, l.cover}); s.last == nil || now != s.shown {
 		s.shown, s.last = now, newGrid(s.w, s.h)
