@@ -90,7 +90,7 @@ func (s *screen) compose(l layout) *grid {
 			}
 		}
 	}
-	if l.kind != "strip" {
+	if l.kind != "strip" || s.h >= 14 { // a shorter strip has no room for it
 		s.drawFooter(g, l.kind == "narrow")
 	}
 	return g
