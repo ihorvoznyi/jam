@@ -13,10 +13,11 @@ type layout struct {
 func place(w, h int, ratio float64, wings, stopped, silent bool) layout {
 	square := func(rows int) int { return int(math.Round(float64(rows) * ratio)) }
 	switch {
-	case wings && !stopped && w >= 80 && h >= 32:
-		cw := square(20)
-		x, y, wing := (w-cw)/2, (h-30)/2, (w-cw-12)/2
-		return layout{"wings", box{x, y, cw, 20}, box{4, y + 22, w - 8, 3}, box{x, y + 26, cw, 1}, box{x + cw + 2, y, wing, 20}}
+	case wings && !stopped && w >= 80 && h >= 22:
+		ch := min(20, h-12)
+		cw := square(ch)
+		x, y, wing := (w-cw)/2, (h-ch-10)/2, (w-cw-12)/2
+		return layout{"wings", box{x, y, cw, ch}, box{4, y + ch + 2, w - 8, 3}, box{x, y + ch + 6, cw, 1}, box{x + cw + 2, y, wing, ch}}
 	case w >= 88 && h >= 30:
 		rows, cw := 22, square(12)
 		if stopped || silent {

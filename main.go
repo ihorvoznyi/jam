@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -24,6 +25,9 @@ var keys = map[string]string{
 	"d": "forward", "a": "back",
 	"+": "louder", "=": "louder", "-": "quieter",
 }
+
+// The same keys on a Ukrainian keyboard.
+var latin = strings.NewReplacer("й", "q", "м", "v", "і", "s", "ф", "a", "в", "d", "з", "p", "р", "h", "д", "l")
 
 type settings struct {
 	View       string `json:"view"`       // compact or wings
@@ -90,8 +94,8 @@ func main() {
 				input <- "q"
 				return
 			}
-			for in := string(buf[:n]); in != ""; {
-				size := 1
+			for in := latin.Replace(string(buf[:n])); in != ""; {
+				_, size := utf8.DecodeRuneInString(in)
 				if strings.HasPrefix(in, "\x1b[") {
 					size = min(3, len(in))
 				}

@@ -197,7 +197,11 @@ func (s *screen) drawFooter(g *grid, kind string) {
 		g.put(volumeAt, y, "volume ", style{fg: c[muted]})
 		g.put(volumeAt+7, y, s.song.volume, style{fg: c[title]})
 	}
-	if s.cavaErr != "" && !s.help {
-		g.put(4, s.h-2, cut(s.cavaErr, s.w-8), style{fg: c[muted]})
+	note := s.cavaErr
+	if s.settings.View == "wings" && kind != "wings" && s.song.title != "" {
+		note = "Wings needs a pane of 80 × 22"
+	}
+	if !s.help {
+		g.put(4, s.h-2, cut(note, s.w-8), style{fg: c[muted]})
 	}
 }
