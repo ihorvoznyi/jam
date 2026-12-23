@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,7 +92,7 @@ func (s *screen) compose(l layout) *grid {
 		}
 	}
 	if l.kind != "strip" || s.h >= 14 { // a shorter strip has no room for it
-		s.drawFooter(g, l.kind == "narrow")
+		s.drawFooter(g, l.kind)
 	}
 	return g
 }
@@ -159,23 +160,28 @@ func (s *screen) drawLine(g *grid, y int) {
 	g.put(x, y, " / "+total, style{fg: c[muted]})
 }
 
-func (s *screen) drawFooter(g *grid, narrow bool) {
+func (s *screen) drawFooter(g *grid, kind string) {
+	narrow := kind == "narrow"
 	c := s.cover.colors
 	space := [2]string{"space", "pause"}
 	if !s.song.playing {
 		space[1] = "play " // as wide as "pause", so that nothing moves
 	}
 	view, help, quit := [2]string{"v", "view"}, [2]string{"?", "keys"}, [2]string{"q", "quit"}
-	items, gap := [][2]string{space, view, help}, 4
+	look := [2]string{"s", "style"}
+	items, gap := [][2]string{space, view, look, help}, 4
 	switch stopped := s.song.title == ""; {
 	case s.help && stopped:
 		items, gap = [][2]string{{"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, quit}, 2
 	case s.help:
-		items, gap = [][2]string{space, {"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, view, quit}, 2
+		items, gap = [][2]string{space, {"←/→", "song"}, {"a/d", "seek"}, {"+/−", "volume"}, view, look, quit}, 2
 	case stopped:
 		items = [][2]string{help, quit}
 	case narrow:
 		items = [][2]string{view, help}
+	}
+	if kind == "wings" { // Wings has one style
+		items = slices.DeleteFunc(items, func(item [2]string) bool { return item == look })
 	}
 
 	x, y, right := 4, s.h-3, s.w-4

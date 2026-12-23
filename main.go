@@ -132,6 +132,13 @@ func main() {
 					s.settings.View = "wings"
 				}
 				save()
+			case "s":
+				if s.settings.Visualizer == "bars" {
+					s.settings.Visualizer = "dots"
+				} else {
+					s.settings.Visualizer = "bars"
+				}
+				save()
 			case "?":
 				s.help = !s.help
 			}

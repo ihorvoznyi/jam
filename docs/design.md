@@ -6,7 +6,7 @@ A one-screen terminal player view, like kew, for music playing in Spotify on a M
 - **Not included:** search, playlists, lyrics, themes.
 - **Approaches:** control the Spotify app (picked: no account setup); use Spotify's Web API (adds search, needs Premium); patch discoterminal (someone else's code to maintain).
 
-Two views, Compact and Wings, and smaller layouts for small panes. `v` changes the view. Settings are in `~/Library/Application Support/jam/settings.json`: `view` is `compact` or `wings`, `visualizer` is `dots` or `bars`.
+Two views, Compact and Wings, and smaller layouts for small panes. `v` changes the view and `s` changes the visualizer style in Compact. Both are saved. Settings are in `~/Library/Application Support/jam/settings.json`: `view` is `compact` or `wings`, `visualizer` is `dots` or `bars`.
 
 | File | Job |
 |---|---|
